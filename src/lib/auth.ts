@@ -14,8 +14,8 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) throw new Error('Vui lòng nhập đầy đủ thông tin')
         const user = await prisma.user.findUnique({ where: { email: credentials.email } })
-        if (!user || !user.password) throw new Error('Tài khoản không tồn tại')
-        const isValid = await bcrypt.compare(credentials.password, user.password)
+        if (!user || !user.passwordHash) throw new Error('Tài khoản không tồn tại')
+        const isValid = await bcrypt.compare(credentials.password, user.passwordHash)
         if (!isValid) throw new Error('Mật khẩu không đúng')
         return { id: user.id, email: user.email, name: user.name, role: user.role, waterBalance: user.waterBalance } as any
       },

@@ -60,7 +60,7 @@ export default function AdminSettingsPage() {
     
       <div className="mb-4">
         <label className="block text-sm font-medium mb-1">Tỷ lệ cộng nước (VNĐ / 1 giọt)</label>
-        <input type="number" name="WATER_RATE" defaultValue={settings?.WATER_RATE || 10000} className="w-full px-3 py-2 border rounded" placeholder="VD: 10000" />
+        <input type="number" name="WATER_RATE" defaultValue={10000} className="w-full px-3 py-2 border rounded" placeholder="VD: 10000" />
         <p className="text-xs text-gray-500 mt-1">Cứ số tiền này sẽ được cộng 1 giọt nước khi mua hàng.</p>
       </div>
       </div>

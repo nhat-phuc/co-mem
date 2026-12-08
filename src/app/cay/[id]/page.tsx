@@ -224,6 +224,37 @@ export default function TreeDetailPage({ params }: { params: { id: string } }) {
           </div>
         </div>
       )}
-    </div>
+    
+      {/* KHỐI HIỂN THỊ ẢNH CÁC GIAI ĐOẠN PHÁT TRIỂN */}
+      <div className="mt-8 bg-white rounded-2xl p-6 border shadow-sm">
+        <h2 className="text-xl font-bold text-gray-800 mb-4">Các giai đoạn phát triển</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {tree.species.imageSeed && (
+            <div className="text-center">
+              <img src={tree.species.imageSeed} alt="Hạt giống" className="w-full h-32 object-cover rounded-lg border mb-2" />
+              <p className="text-sm font-medium text-gray-600">Hạt giống</p>
+            </div>
+          )}
+          {tree.species.imageSeedling && (
+            <div className="text-center">
+              <img src={tree.species.imageSeedling} alt="Cây mầm" className="w-full h-32 object-cover rounded-lg border mb-2" />
+              <p className="text-sm font-medium text-gray-600">Cây mầm</p>
+            </div>
+          )}
+          {tree.species.imageGrowing && (
+            <div className="text-center">
+              <img src={tree.species.imageGrowing} alt="Đang lớn" className="w-full h-32 object-cover rounded-lg border mb-2" />
+              <p className="text-sm font-medium text-gray-600">Đang lớn</p>
+            </div>
+          )}
+          {tree.species.imageCompleted && (
+            <div className="text-center">
+              <img src={tree.species.imageCompleted} alt="Trưởng thành" className="w-full h-32 object-cover rounded-lg border mb-2" />
+              <p className="text-sm font-medium text-gray-600">Trưởng thành</p>
+            </div>
+          )}
+        </div>
+      </div>
+</div>
   )
 }
