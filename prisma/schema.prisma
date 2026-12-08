@@ -1,0 +1,762 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ ENUMS ============
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  PRODUCT_MANAGER
+  CONTENT_MANAGER
+  COMMUNITY_MANAGER
+  SUPPORT_STAFF
+}
+
+enum Region {
+  NORTH
+  CENTRAL
+  SOUTH
+}
+
+enum TreeStage {
+  SEED
+  SEEDLING
+  GROWING
+  COMPLETED
+}
+
+enum TransactionType {
+  REGISTER_BONUS
+  DAILY_CHECKIN
+  SHARE_CAMPAIGN
+  SHARE_POST
+  GREEN_PURCHASE
+  WATER_OTHER
+  RECEIVE_WATER
+  ADMIN_ADJUST
+  REFUND
+  MISSION_REWARD
+  ACHIEVEMENT_REWARD
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PENDING_CONFIRMATION
+  PREPARING
+  SHIPPING
+  DELIVERED
+  CANCELLED
+  REFUNDING
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  COD
+  VNPAY
+  MOMO
+  BANK_TRANSFER
+}
+
+enum ShipmentStatus {
+  PENDING
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  FAILED
+  RETURNED
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  BLOCKED
+}
+
+enum MissionType {
+  DAILY_CHECKIN
+  SHARE_CAMPAIGN
+  SHARE_POST
+  BUY_GREEN_PRODUCT
+  WATER_FRIEND
+  COMPLETE_TREE
+  CUSTOM
+}
+
+enum SectionType {
+  HERO
+  STATS
+  BANNER
+  FEATURED_PRODUCTS
+  CATEGORIES
+  BEST_SELLERS
+  NEW_PRODUCTS
+  HOW_TO
+  PLANT_TREE
+  COMMUNITY_GARDEN
+  WATER_FRIENDS
+  RANKING
+  CAMPAIGNS
+  MAP
+  NEWS
+  PARTNERS
+  REVIEWS
+  FAQ
+  NEWSLETTER
+  CUSTOM
+}
+
+// ============ USER & AUTH ============
+model User {
+  id            String    @id @default(cuid())
+  userCode      String    @unique
+  email         String    @unique
+  passwordHash  String
+  name          String?
+  phone         String?
+  avatar        String?
+  bio           String?
+  role          String    @default("USER") // backward compat
+  roleId        String?
+  roleRef       Role?     @relation(fields: [roleId], references: [id])
+  waterBalance  Int       @default(0)
+  totalWatered  Int       @default(0)
+  isActive      Boolean   @default(true)
+  emailVerified Boolean   @default(false)
+  lastCheckin   DateTime?
+  resetToken    String?   @unique
+  resetTokenExpiry DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  trees               Tree[]
+  transactions        WaterTransaction[]
+  orders              Order[]
+  sentFriendships     Friendship[]  @relation("Sender")
+  receivedFriendships Friendship[]  @relation("Receiver")
+  notifications       Notification[]
+  activities          ActivityLog[]
+  cartItems           CartItem[]
+  posts               Post[]
+  comments            Comment[]
+  likes               Like[]
+  reviews             Review[]
+  missionProgress     MissionProgress[]
+  dailyCheckins       DailyCheckin[]
+  userAchievements    UserAchievement[]
+  waterActionsSent    WaterAction[] @relation("WaterSender")
+  waterActionsRecv    WaterAction[] @relation("WaterReceiver")
+  auditLogs           AuditLog[]
+  followsSent         Follow[] @relation("Follower")
+  followsRecv         Follow[] @relation("Following")
+  couponUsages        CouponUsage[]
+
+  @@index([email])
+  @@index([userCode])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  label       String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique // vd: products.create
+  label       String
+  module      String   // vd: products
+  action      String   // vd: create
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+// ============ TREE SYSTEM ============
+model TreeSpecies {
+  id             String   @id @default(cuid())
+  name           String
+  scientific     String?
+  description    String?
+  region         Region
+  climate        String?
+  soil           String?
+  salinity       String?
+  flooding       String?
+  purpose        String?
+  imageSeed      String?
+  imageSeedling  String?
+  imageGrowing   String?
+  imageCompleted String?
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  trees Tree[]
+}
+
+model Tree {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  name        String
+  waterDrops  Int       @default(0)
+  stage       TreeStage @default(SEED)
+  isPublic    Boolean   @default(true)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  ownerId   String
+  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  speciesId String
+  species   TreeSpecies @relation(fields: [speciesId], references: [id])
+
+  waterActions WaterAction[]
+
+  @@index([ownerId])
+  @@index([code])
+  @@index([stage])
+}
+
+model WaterTransaction {
+  id           String          @id @default(cuid())
+  amount       Int
+  type         TransactionType
+  description  String?
+  balanceAfter Int
+  metadata     Json?
+  createdAt    DateTime        @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model WaterAction {
+  id        String   @id @default(cuid())
+  amount    Int
+  message   String?
+  createdAt DateTime @default(now())
+
+  senderId   String
+  sender     User   @relation("WaterSender", fields: [senderId], references: [id])
+  receiverId String
+  receiver   User   @relation("WaterReceiver", fields: [receiverId], references: [id])
+  treeId     String
+  tree       Tree   @relation(fields: [treeId], references: [id], onDelete: Cascade)
+
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([treeId])
+}
+
+// ============ MISSION & CHECKIN ============
+model Mission {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  description String?
+  image       String?
+  type        MissionType
+  reward      Int         @default(0)
+  condition   Json?       // vd: { shareType: 'campaign', count: 1 }
+  isDaily     Boolean     @default(false)
+  isActive    Boolean     @default(true)
+  startAt     DateTime?
+  endAt       DateTime?
+  maxPerDay   Int?        // giới hạn số lần/ngày
+  maxTotal    Int?        // giới hạn tổng
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  progress MissionProgress[]
+}
+
+model MissionProgress {
+  id          String   @id @default(cuid())
+  count       Int      @default(0)
+  completedAt DateTime?
+  lastDoAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, missionId])
+}
+
+model DailyCheckin {
+  id        String   @id @default(cuid())
+  date      DateTime @db.Date
+  reward    Int      @default(5)
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+// ============ E-COMMERCE ============
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  image       String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  code         String?  @unique
+  name         String
+  slug         String   @unique
+  description  String?
+  ingredients  String?
+  origin       String?
+  usage        String?
+  price        Int
+  comparePrice Int?
+  stock        Int      @default(0)
+  images       String[]
+  video        String?
+  isGreen      Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  isFeatured   Boolean  @default(false)
+  isBestSeller Boolean  @default(false)
+  soldCount    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+  reviews    Review[]
+
+  @@index([slug])
+  @@index([isGreen])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  code            String      @unique
+  status          OrderStatus @default(PENDING_CONFIRMATION)
+  totalAmount     Int
+  shippingFee     Int         @default(0)
+  discountAmount  Int         @default(0)
+  shippingName    String
+  shippingPhone   String
+  shippingAddress String
+  note            String?
+  waterRewarded   Boolean     @default(false)
+  paidAt          DateTime?
+  confirmedAt     DateTime?
+  shippedAt       DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
+  refundedAt      DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  userId String
+  user   User        @relation(fields: [userId], references: [id])
+  items  OrderItem[]
+
+  payment   Payment?
+  shipment  Shipment?
+  couponUsage CouponUsage[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  quantity  Int
+  price     Int
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  amount        Int
+  transactionId String?
+  paidAt        DateTime?
+  metadata      Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  orderId String @unique
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Shipment {
+  id             String         @id @default(cuid())
+  trackingCode   String?        @unique
+  carrier        String?
+  status         ShipmentStatus @default(PENDING)
+  shippedAt      DateTime?
+  estimatedDate  DateTime?
+  deliveredAt    DateTime?
+  note           String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  orderId String @unique
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Coupon {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String?
+  type        String   // PERCENT | FIXED
+  value       Int
+  minOrder    Int      @default(0)
+  maxDiscount Int?
+  usageLimit  Int?
+  usedCount   Int      @default(0)
+  startAt     DateTime?
+  endAt       DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  usages CouponUsage[]
+}
+
+model CouponUsage {
+  id        String   @id @default(cuid())
+  discount  Int
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+  couponId  String
+  coupon    Coupon  @relation(fields: [couponId], references: [id])
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, couponId])
+}
+
+// ============ COMMUNITY ============
+model Post {
+  id        String   @id @default(cuid())
+  content   String
+  images    String[]
+  isActive  Boolean  @default(true)
+  viewCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments Comment[]
+  likes    Like[]
+
+  @@index([authorId])
+  @@index([createdAt])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  postId   String
+  post     Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+}
+
+model Friendship {
+  id        String           @id @default(cuid())
+  status    FriendshipStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  senderId   String
+  sender     User   @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   User   @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+}
+
+model Follow {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  followerId  String
+  follower    User   @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User   @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+}
+
+// ============ CONTENT & MARKETING ============
+model Campaign {
+  id          String    @id @default(cuid())
+  title       String
+  slug        String    @unique
+  content     String?
+  image       String?
+  startAt     DateTime?
+  endAt       DateTime?
+  isActive    Boolean   @default(true)
+  shareReward Int       @default(15)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Banner {
+  id        String   @id @default(cuid())
+  title     String?
+  image     String
+  link      String?
+  position  String   @default("homepage") // homepage | sidebar | popup
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Partner {
+  id          String   @id @default(cuid())
+  name        String
+  logo        String
+  website     String?
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  category  String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int      // 1-5
+  content   String?
+  isApproved Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// ============ HOMEPAGE CMS ============
+model HomepageSection {
+  id        String      @id @default(cuid())
+  type      SectionType
+  title     String?
+  subtitle  String?
+  content   Json?
+  image     String?
+  link      String?
+  sortOrder Int         @default(0)
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+// ============ NOTIFICATION & ACHIEVEMENT ============
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  type      String
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model Achievement {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String
+  description String?
+  icon        String?
+  condition   Json
+  rewardWater Int     @default(0)
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  unlockedAt    DateTime @default(now())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+
+  @@unique([userId, achievementId])
+}
+
+// ============ SYSTEM ============
+model ActivityLog {
+  id        String   @id @default(cuid())
+  action    String
+  detail    String?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String   // vd: product.create, user.delete
+  entityType String   // vd: Product, User
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entityType, entityId])
+}
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  type        String   @default("string") // string | number | boolean | json
+  group       String   @default("general")
+  label       String?
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  reward      Int
+  isDaily     Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
